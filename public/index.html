@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2064%2044%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%23ff8fab%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M30%2019%20C20%206%207%207%208%2015%20C9%2023%2022%2023%2030%2020%22/%3E%3Cpath%20d%3D%22M34%2019%20C44%206%2057%207%2056%2015%20C55%2023%2042%2023%2034%2020%22/%3E%3Cpath%20d%3D%22M29%2022%20L24%2036%22/%3E%3Cpath%20d%3D%22M35%2022%20L40%2036%22/%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2219%22%20r%3D%223.6%22%20fill%3D%22%23ffd1dc%22/%3E%3C/svg%3E">
 <title>Fareloop — flexible fare finder + alerts</title>
 <style>
   :root{
@@ -16,6 +17,7 @@
   header{text-align:center;padding:38px 16px 8px}
   .logo{font-size:42px;font-weight:800;color:var(--navy);letter-spacing:-.5px}
   .logo .loop{color:var(--pink-deep)}
+  .bow{height:.72em;width:auto;vertical-align:-.08em;margin-left:.08em}
   .tag{color:var(--muted);margin-top:4px;font-size:15px}
   main{max-width:880px;margin:0 auto;padding:18px 16px 60px}
   .card{background:var(--card);border-radius:24px;padding:22px;
@@ -82,7 +84,7 @@
 </head>
 <body>
 <header>
-  <div class="logo">fare<span class="loop">loop</span> ✈️</div>
+  <div class="logo"><span style="color:#6fbfff">fare</span><span class="loop">loop</span><svg class="bow" viewBox="0 0 64 44" aria-hidden="true" fill="none" stroke="#ff8fab" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M30 19 C20 6 7 7 8 15 C9 23 22 23 30 20"/><path d="M34 19 C44 6 57 7 56 15 C55 23 42 23 34 20"/><path d="M29 22 L24 36"/><path d="M35 22 L40 36"/><circle cx="32" cy="19" r="3.6" fill="#ffd1dc"/></svg></div>
   <div class="tag">anywhere → anywhere, flexible dates, only-new-deal alerts</div>
 </header>
 <main>
