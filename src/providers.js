@@ -7,9 +7,13 @@ const { providerUrls } = require('./search');
  * side by side, cheapest first, each deep-linking to that seller.
  *
  * Providers, in priority order:
- *   1. Duffel   — set DUFFEL_ACCESS_TOKEN (live offers, airline-direct)
- *   2. Amadeus  — set AMADEUS_CLIENT_ID + AMADEUS_CLIENT_SECRET (live)
+ *   1. SerpApi  — set SERPAPI_KEY (free tier: 250 Google Flights
+ *      searches/month; best free option for personal alerts)
+ *   2. Duffel   — set DUFFEL_ACCESS_TOKEN (live offers, airline-direct;
+ *      search-only use is billed per excess search)
  *   3. Demo     — deterministic sample fares, clearly labeled source:'demo'
+ * (Amadeus Self-Service was decommissioned July 17, 2026 — adapter kept
+ * for reference only, its endpoints no longer resolve.)
  * Kayak/Skyscanner inventory itself is partner-gated; we deep-link into
  * them as booking options instead of scraping their prices.
  */
@@ -128,8 +132,8 @@ function mapAmadeusOffer(offer, combo, dictionaries = {}) {
   };
 }
 
-async function amadeusOffers(combo, clientId, clientSecret, fetchFn = fetch) {
-  const tokenRes = await fetchFn('https://test.api.amadeus.com/v1/security/oauth2/token', {
+async function amadeusOffers(combo, clientId, clientSecret, fetchFn = fetch, host = 'test.api.amadeus.com') {
+  const tokenRes = await fetchFn(`https://${host}/v1/security/oauth2/token`, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials',
       client_id: clientId, client_secret: clientSecret }),
@@ -141,14 +145,46 @@ async function amadeusOffers(combo, clientId, clientSecret, fetchFn = fetch) {
     adults: '1', currencyCode: 'USD', max: '20' });
   if (combo.tripType === 'roundtrip') params.set('returnDate', combo.returnDate);
   const res = await fetchFn(
-    `https://test.api.amadeus.com/v2/shopping/flight-offers?${params}`,
+    `https://${host}/v2/shopping/flight-offers?${params}`,
     { headers: { authorization: `Bearer ${access_token}` } });
   if (!res.ok) throw new Error(`Amadeus ${res.status}`);
   const body = await res.json();
   return (body.data || []).map((o) => mapAmadeusOffer(o, combo, body.dictionaries));
 }
 
+/** Map a SerpApi Google Flights result to our normalized shape. */
+function mapSerpApiFlight(f, combo) {
+  const segments = f.flights || [];
+  const airline = segments[0]?.airline || 'Airline';
+  const price = Number(f.price);
+  return {
+    id: f.booking_token || `serp-${hashCode(JSON.stringify(segments) + price)}`,
+    source: 'serpapi', airline,
+    flightNumber: segments[0]?.flight_number || '',
+    origin: combo.origin, destination: combo.destination,
+    departDate: combo.departDate, returnDate: combo.returnDate, tripType: combo.tripType,
+    stops: Math.max(0, segments.length - 1),
+    departTime: segments[0]?.departure_airport?.time?.slice(11, 16) || '',
+    durationMin: f.total_duration || null, price, currency: 'USD',
+    bookingOptions: bookingOptions(combo, airline, price),
+  };
+}
+
+async function serpApiOffers(combo, apiKey, fetchFn = fetch) {
+  const params = new URLSearchParams({ engine: 'google_flights',
+    departure_id: combo.origin, arrival_id: combo.destination,
+    outbound_date: combo.departDate, currency: 'USD', hl: 'en',
+    type: combo.tripType === 'roundtrip' ? '1' : '2', api_key: apiKey });
+  if (combo.tripType === 'roundtrip') params.set('return_date', combo.returnDate);
+  const res = await fetchFn(`https://serpapi.com/search.json?${params}`);
+  if (!res.ok) throw new Error(`SerpApi ${res.status}`);
+  const body = await res.json();
+  return [...(body.best_flights || []), ...(body.other_flights || [])]
+    .slice(0, 20).map((f) => mapSerpApiFlight(f, combo));
+}
+
 function activeProvider(env = process.env) {
+  if (env.SERPAPI_KEY) return 'serpapi';
   if (env.DUFFEL_ACCESS_TOKEN) return 'duffel';
   if (env.AMADEUS_CLIENT_ID && env.AMADEUS_CLIENT_SECRET) return 'amadeus';
   return 'demo';
@@ -159,22 +195,48 @@ function activeProvider(env = process.env) {
  * limits apply upstream); demo generates locally. Returns cheapest-first
  * offers plus a per-depart-date cheapest calendar for the flex grid.
  */
+// Free-tier guardrails: identical combo searches are cached (default 6h)
+// and live provider calls are capped per calendar month (default 240,
+// safely under SerpApi's 250/month free tier) so a public deploy can't run up a
+// bill. Override with SEARCH_CACHE_TTL_MS / FREE_TIER_MONTHLY_CALLS.
+const searchCache = new Map();
+let budgetMonth = ''; let budgetUsed = 0;
+function takeBudget(env, now = new Date()) {
+  const month = now.toISOString().slice(0, 7);
+  if (month !== budgetMonth) { budgetMonth = month; budgetUsed = 0; }
+  const cap = Number(env.FREE_TIER_MONTHLY_CALLS || 240);
+  if (budgetUsed >= cap) return false;
+  budgetUsed++; return true;
+}
+
 async function searchFlights(plan, { env = process.env, fetchFn = fetch, limit = 30 } = {}) {
   const provider = activeProvider(env);
-  let offers = [];
+  const ttl = Number(env.SEARCH_CACHE_TTL_MS || 6 * 60 * 60 * 1000);
+  let offers = []; let quotaExhausted = false;
   for (const combo of plan.combos) {
-    if (provider === 'duffel') offers.push(...await duffelOffers(combo, env.DUFFEL_ACCESS_TOKEN, fetchFn));
-    else if (provider === 'amadeus') offers.push(...await amadeusOffers(combo, env.AMADEUS_CLIENT_ID, env.AMADEUS_CLIENT_SECRET, fetchFn));
-    else offers.push(...demoOffers(combo));
+    if (provider === 'demo') { offers.push(...demoOffers(combo)); continue; }
+    const key = [provider, combo.origin, combo.destination, combo.departDate,
+      combo.returnDate || '', combo.tripType].join('|');
+    const hit = searchCache.get(key);
+    if (hit && Date.now() - hit.at < ttl) { offers.push(...hit.offers); continue; }
+    if (!takeBudget(env)) { quotaExhausted = true; continue; }
+    const host = env.AMADEUS_ENV === 'production' ? 'api.amadeus.com' : 'test.api.amadeus.com';
+    const fresh = provider === 'serpapi'
+      ? await serpApiOffers(combo, env.SERPAPI_KEY, fetchFn)
+      : provider === 'duffel'
+        ? await duffelOffers(combo, env.DUFFEL_ACCESS_TOKEN, fetchFn)
+        : await amadeusOffers(combo, env.AMADEUS_CLIENT_ID, env.AMADEUS_CLIENT_SECRET, fetchFn, host);
+    searchCache.set(key, { at: Date.now(), offers: fresh });
+    offers.push(...fresh);
   }
   offers.sort((a, b) => a.price - b.price);
   const calendar = {};
   for (const o of offers) {
     if (!calendar[o.departDate] || o.price < calendar[o.departDate]) calendar[o.departDate] = o.price;
   }
-  return { provider, live: provider !== 'demo', comboCount: plan.comboCount,
+  return { provider, live: provider !== 'demo', quotaExhausted, comboCount: plan.comboCount,
     totalOffers: offers.length, offers: offers.slice(0, limit), calendar };
 }
 
 module.exports = { searchFlights, demoOffers, bookingOptions,
-  mapDuffelOffer, mapAmadeusOffer, activeProvider };
+  mapDuffelOffer, mapAmadeusOffer, mapSerpApiFlight, activeProvider };
