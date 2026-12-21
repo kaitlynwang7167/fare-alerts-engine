@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fareloop — flexible fare finder + alerts</title>
+<style>
+  :root{
+    --blue:#d9eefb; --blue-deep:#bfe3f7; --navy:#173a5e; --ink:#24425f;
+    --pink:#ffd1dc; --pink-deep:#ff9ebb; --card:#ffffff; --muted:#6b87a3;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,sans-serif;
+    background:linear-gradient(180deg,var(--blue) 0%,#eef7fe 55%,#fff5f8 100%);
+    color:var(--ink);min-height:100vh}
+  header{text-align:center;padding:38px 16px 8px}
+  .logo{font-size:42px;font-weight:800;color:var(--navy);letter-spacing:-.5px}
+  .logo .loop{color:var(--pink-deep)}
+  .tag{color:var(--muted);margin-top:4px;font-size:15px}
+  main{max-width:880px;margin:0 auto;padding:18px 16px 60px}
+  .card{background:var(--card);border-radius:24px;padding:22px;
+    box-shadow:0 10px 30px rgba(23,58,94,.10);margin-bottom:18px}
+  .toggle{display:inline-flex;background:var(--blue);border-radius:999px;padding:4px;gap:4px}
+  .toggle button{border:0;background:transparent;padding:9px 20px;border-radius:999px;
+    font:inherit;font-weight:700;color:var(--navy);cursor:pointer}
+  .toggle button.on{background:var(--pink);box-shadow:0 3px 10px rgba(255,158,187,.45)}
+  .grid{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:end;margin-top:18px}
+  label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  input,select{width:100%;margin-top:6px;padding:13px 14px;border:2px solid var(--blue-deep);
+    border-radius:16px;font:inherit;font-size:17px;font-weight:700;color:var(--navy);
+    text-transform:uppercase;background:#fbfdff}
+  input[type=date]{text-transform:none;font-size:15px}
+  input:focus{outline:none;border-color:var(--pink-deep)}
+  .swap{width:44px;height:44px;border-radius:50%;border:0;background:var(--pink);
+    color:var(--navy);font-size:19px;cursor:pointer;margin-bottom:4px}
+  .dates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .flex{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .flex input[type=range]{flex:1;accent-color:var(--pink-deep);padding:0;border:0}
+  .flex b{background:var(--blue);border-radius:999px;padding:3px 11px;color:var(--navy);white-space:nowrap}
+  .row{display:flex;gap:12px;align-items:end;margin-top:16px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:150px}
+  .cta{border:0;border-radius:999px;padding:15px 30px;font:inherit;font-size:16px;font-weight:800;
+    background:var(--pink-deep);color:#fff;cursor:pointer;box-shadow:0 8px 20px rgba(255,158,187,.5)}
+  .cta.secondary{background:var(--navy);box-shadow:0 8px 20px rgba(23,58,94,.25)}
+  .hint{color:var(--muted);font-size:13px;margin-top:12px;line-height:1.5}
+  .combo{display:flex;justify-content:space-between;gap:14px;align-items:center;
+    padding:14px 4px;border-bottom:1px solid #e8f2fa;flex-wrap:wrap}
+  .combo:last-child{border-bottom:0}
+  .route{font-weight:800;color:var(--navy);font-size:16px}
+  .when{color:var(--muted);font-size:13px;margin-top:2px}
+  .providers{display:flex;gap:7px;flex-wrap:wrap}
+  .providers a{text-decoration:none;font-size:13px;font-weight:700;color:var(--navy);
+    background:var(--blue);padding:8px 13px;border-radius:999px}
+  .providers a:first-child{background:var(--pink)}
+  .providers a:hover{filter:brightness(.97)}
+  .empty{text-align:center;color:var(--muted);padding:26px 10px}
+  .cal{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px}
+  .cal div{flex:0 0 auto;text-align:center;background:var(--blue);border-radius:16px;padding:9px 13px}
+  .cal div.best{background:var(--pink)}
+  .cal small{display:block;color:var(--muted);font-weight:700}
+  .cal b{color:var(--navy)}
+  .flight{border:2px solid #e8f2fa;border-radius:20px;padding:16px;margin-bottom:12px}
+  .flight .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .airline{font-weight:800;color:var(--navy);font-size:17px}
+  .meta{color:var(--muted);font-size:13px;margin-top:3px}
+  .price{font-size:24px;font-weight:800;color:var(--navy)}
+  .badge{background:var(--pink);color:var(--navy);border-radius:999px;padding:2px 10px;
+    font-size:12px;font-weight:800;margin-left:8px;vertical-align:middle}
+  .sellers{margin-top:12px;border-top:1px dashed #d7e9f6;padding-top:10px;display:grid;gap:7px}
+  .seller{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .seller a{text-decoration:none;font-weight:800;color:#fff;background:var(--pink-deep);
+    padding:8px 16px;border-radius:999px;font-size:13px}
+  .seller:not(:first-child) a{background:var(--navy)}
+  .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .filters label{text-transform:none;font-size:14px;letter-spacing:0}
+  .filters select{width:auto;padding:8px 12px;font-size:14px;margin:0}
+  .err{background:#ffe3ea;color:#8c2440;border-radius:16px;padding:12px 16px;font-weight:700;display:none}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:0 16px 34px;line-height:1.6}
+  @media(max-width:620px){.grid{grid-template-columns:1fr}.swap{transform:rotate(90deg);justify-self:center}
+    .dates{grid-template-columns:1fr}.logo{font-size:34px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">fare<span class="loop">loop</span> ✈️</div>
+  <div class="tag">anywhere → anywhere, flexible dates, only-new-deal alerts</div>
+</header>
+<main>
+  <section class="card">
+    <div class="toggle" role="tablist">
+      <button id="rt" class="on" type="button">Round trip</button>
+      <button id="ow" type="button">One way</button>
+    </div>
+    <div class="grid">
+      <div><label for="origin">From</label>
+        <input id="origin" list="airports" value="JFK" maxlength="3" autocomplete="off"></div>
+      <button class="swap" id="swap" type="button" title="Swap">⇄</button>
+      <div><label for="destination">To</label>
+        <input id="destination" list="airports" value="AUA" maxlength="3" autocomplete="off"></div>
+    </div>
+    <datalist id="airports"></datalist>
+    <div class="dates">
+      <div>
+        <label for="depart">Depart</label>
+        <input type="date" id="depart">
+        <div class="flex"><span>±</span><input type="range" id="flexDepart" min="0" max="5" value="3">
+          <b id="flexDepartLabel">3 days</b></div>
+      </div>
+      <div id="returnWrap">
+        <label for="return">Return</label>
+        <input type="date" id="return">
+        <div class="flex"><span>±</span><input type="range" id="flexReturn" min="0" max="5" value="0">
+          <b id="flexReturnLabel">0 days</b></div>
+      </div>
+    </div>
+    <div class="row">
+      <div><label for="threshold">Alert me under ($)</label>
+        <input id="threshold" type="number" value="500" min="1" style="text-transform:none"></div>
+      <button class="cta" id="search" type="button">Search flexible dates</button>
+      <button class="cta secondary" id="watch" type="button">Create alerts</button>
+    </div>
+    <p class="hint">Search compares flights across every date combo in your ± range, Kayak-style:
+      each flight shows booking prices from the airline and third-party sellers side by side.
+      “Create alerts” saves a watch per combo — the engine then alerts only when a fare
+      lands under your threshold, and re-alerts only on a $25+ drop.</p>
+    <div class="err" id="err"></div>
+  </section>
+  <section class="card" id="resultsCard">
+    <div class="empty" id="empty">Pick dates and hit search — flexible combos will pop up here 🌸</div>
+    <div id="results"></div>
+  </section>
+</main>
+<footer>fareloop · sister project to <a href="https://kaitlynwang7167.github.io/wanderloop/">wanderloop</a><br>
+Provider buttons open live third-party search. Alerts fire when scanner/API fares are ingested by the engine.</footer>
+<script>
+const AIRPORTS = ["JFK New York","EWR Newark","LGA New York","LAX Los Angeles","SFO San Francisco",
+"ORD Chicago","MIA Miami","BOS Boston","ATL Atlanta","DFW Dallas","DEN Denver","SEA Seattle",
+"LAS Las Vegas","MCO Orlando","CUN Cancun","MEX Mexico City","SJD Los Cabos","PVR Puerto Vallarta",
+"AUA Aruba","SDQ Santo Domingo","SJU San Juan","CTG Cartagena","SJO San Jose","PTY Panama City",
+"GUA Guatemala City","LHR London","CDG Paris","AMS Amsterdam","FCO Rome","MAD Madrid","BCN Barcelona",
+"LIS Lisbon","DUB Dublin","KEF Reykjavik","ATH Athens","BER Berlin","MXP Milan","NRT Tokyo","ICN Seoul",
+"HND Tokyo","TPE Taipei","HKG Hong Kong","SIN Singapore","SYD Sydney","YYZ Toronto","YVR Vancouver"];
+document.getElementById('airports').innerHTML =
+  AIRPORTS.map(a=>`<option value="${a.slice(0,3)}" label="${a}">`).join('');
+
+let tripType = 'roundtrip';
+const $ = id => document.getElementById(id);
+const today = new Date(); const iso = d => d.toISOString().slice(0,10);
+$('depart').value = iso(new Date(today.getTime() + 45*864e5));
+$('return').value = iso(new Date(today.getTime() + 52*864e5));
+
+function setTrip(t){
+  tripType = t;
+  $('rt').classList.toggle('on', t==='roundtrip');
+  $('ow').classList.toggle('on', t==='oneway');
+  $('returnWrap').style.display = t==='roundtrip' ? '' : 'none';
+}
+$('rt').onclick = () => setTrip('roundtrip');
+$('ow').onclick = () => setTrip('oneway');
+$('swap').onclick = () => { const v=$('origin').value; $('origin').value=$('destination').value; $('destination').value=v; };
+for (const id of ['flexDepart','flexReturn']) {
+  $(id).oninput = () => $(id+'Label').textContent = $(id).value + (Number($(id).value)===1?' day':' days');
+}
+
+function payload(){
+  return { tripType, origin:$('origin').value, destination:$('destination').value,
+    departDate:$('depart').value, returnDate:$('return').value,
+    flexDepart:Number($('flexDepart').value), flexReturn:Number($('flexReturn').value),
+    threshold:Number($('threshold').value) };
+}
+function showErr(msg){ const e=$('err'); e.textContent=msg; e.style.display=msg?'block':'none'; }
+const fmt = isoDate => new Date(isoDate+'T12:00:00').toLocaleDateString(undefined,
+  {weekday:'short', month:'short', day:'numeric'});
+
+async function post(path, body){
+  const res = await fetch(path, {method:'POST', headers:{'content-type':'application/json'},
+    body:JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ('HTTP '+res.status));
+  return data;
+}
+
+let lastOffers = [];
+function renderOffers(){
+  const nonstopOnly = $('nonstop').checked;
+  const sort = $('sort').value;
+  let offers = lastOffers.filter(o => !nonstopOnly || o.stops === 0);
+  offers = [...offers].sort((a,b) => sort === 'duration'
+    ? (a.durationMin ?? 1e9) - (b.durationMin ?? 1e9) : a.price - b.price);
+  $('flightList').innerHTML = offers.length ? offers.map((o,i) => `
+    <div class="flight">
+      <div class="top">
+        <div><span class="airline">${o.airline} ${o.flightNumber}</span>
+          ${i===0 && sort==='price' ? '<span class="badge">cheapest</span>' : ''}
+          <div class="meta">${o.origin} → ${o.destination} · ${fmt(o.departDate)}${o.returnDate ? ' → ' + fmt(o.returnDate) : ' · one way'}
+            · departs ${o.departTime || '—'} · ${o.stops === 0 ? 'nonstop' : o.stops + ' stop'}
+            ${o.durationMin ? ' · ' + Math.floor(o.durationMin/60) + 'h ' + (o.durationMin%60) + 'm' : ''}</div></div>
+        <div class="price">$${o.price.toFixed(0)}</div>
+      </div>
+      <div class="sellers">${o.bookingOptions.map(b => `
+        <div class="seller"><span><b>${b.seller}</b> <small>(${b.type})</small></span>
+          <span><b>$${b.price.toFixed(0)}</b>&nbsp; <a href="${b.url}" target="_blank" rel="noopener">Book</a></span></div>`).join('')}
+      </div>
+    </div>`).join('')
+    : '<div class="empty">No flights match those filters 🌸</div>';
+}
+$('search').onclick = async () => {
+  showErr('');
+  try {
+    const r = await post('/flight-search', payload());
+    lastOffers = r.offers;
+    $('empty').style.display = 'none';
+    const cal = Object.entries(r.calendar).sort();
+    const best = Math.min(...cal.map(([,p]) => p));
+    $('results').innerHTML =
+      `<p class="hint" style="margin:0 0 8px"><b>${r.totalOffers}</b> flights across ` +
+      `<b>${r.comboCount}</b> date combos · source: <b>${r.provider}</b>` +
+      `${r.live ? ' (live)' : ' (sample fares — add a Duffel/Amadeus key for live prices)'}</p>` +
+      `<div class="cal">${cal.map(([d,p]) =>
+        `<div class="${p===best?'best':''}"><small>${fmt(d)}</small><b>$${p.toFixed(0)}</b></div>`).join('')}</div>` +
+      `<div class="filters"><label><input type="checkbox" id="nonstop" style="width:auto"> Nonstop only</label>` +
+      `<label>Sort <select id="sort"><option value="price">Cheapest</option>` +
+      `<option value="duration">Shortest</option></select></label></div><div id="flightList"></div>`;
+    $('nonstop').onchange = renderOffers;
+    $('sort').onchange = renderOffers;
+    renderOffers();
+  } catch (e) { showErr(e.message); }
+};
+
+$('watch').onclick = async () => {
+  showErr('');
+  try {
+    const r = await post('/watches/from-search', payload());
+    $('empty').style.display = 'none';
+    $('results').innerHTML = `<div class="empty">🔔 ${r.created} new alert watches created ` +
+      `(${r.comboCount} combos, under $${r.threshold}). ` +
+      `You'll only hear about genuinely new deals — re-alerts need a $25+ drop.</div>`;
+  } catch (e) { showErr(e.message); }
+};
+</script>
+</body>
+</html>
