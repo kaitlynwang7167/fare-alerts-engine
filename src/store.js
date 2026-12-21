@@ -42,6 +42,15 @@ class Store {
       CREATE INDEX IF NOT EXISTS idx_fares_route
         ON fares(origin, destination, depart_date);
       CREATE INDEX IF NOT EXISTS idx_alerts_watch ON alerts(watch_id, price);
+      CREATE TABLE IF NOT EXISTS scan_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        cursor INTEGER NOT NULL DEFAULT 0,
+        budget_month TEXT NOT NULL DEFAULT '',
+        budget_used INTEGER NOT NULL DEFAULT 0,
+        total_scans INTEGER NOT NULL DEFAULT 0,
+        last_run_at TEXT
+      );
+      INSERT OR IGNORE INTO scan_state (id) VALUES (1);
     `);
   }
 
@@ -98,6 +107,18 @@ class Store {
       `SELECT origin,destination,depart_date,return_date,MIN(price) AS price,airline,stops
        FROM fares GROUP BY origin,destination,depart_date,return_date
        ORDER BY price ASC LIMIT ?`).all(limit);
+  }
+
+  /** Scanner rotation + monthly live-call budget, persisted across runs. */
+  getScanState() {
+    return this.db.prepare('SELECT * FROM scan_state WHERE id=1').get();
+  }
+
+  saveScanState({ cursor, budgetMonth, budgetUsed, totalScans, lastRunAt }) {
+    this.db.prepare(
+      `UPDATE scan_state SET cursor=?, budget_month=?, budget_used=?,
+       total_scans=?, last_run_at=? WHERE id=1`)
+      .run(cursor, budgetMonth, budgetUsed, totalScans, lastRunAt);
   }
 
   counts() {

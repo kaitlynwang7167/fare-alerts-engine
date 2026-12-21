@@ -1,6 +1,7 @@
 'use strict';
 const { shouldAlert, fareFingerprint } = require('./alerts');
 const { JobQueue } = require('./queue');
+const { createNotifier } = require('./notify');
 
 /**
  * Ingestion pipeline: validate -> dedupe -> match watches ->
@@ -9,12 +10,11 @@ const { JobQueue } = require('./queue');
  * provider retries with backoff instead of losing the alert.
  */
 class FareEngine {
-  constructor(store, { notify } = {}) {
+  constructor(store, { notify, queue } = {}) {
     this.store = store;
-    this.queue = new JobQueue();
-    this.notify = notify || (async (job) => {
-      console.log(`[alert] ${job.payload.message}`);
-    });
+    this.queue = queue || new JobQueue();
+    // Default delivery: webhook if ALERT_WEBHOOK_URL is set, else log.
+    this.notify = notify || createNotifier();
     this.metrics = { ingested: 0, duplicates: 0, alerts: 0, suppressed: 0 };
   }
 

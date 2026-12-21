@@ -201,6 +201,17 @@ function activeProvider(env = process.env) {
 // bill. Override with SEARCH_CACHE_TTL_MS / FREE_TIER_MONTHLY_CALLS.
 const searchCache = new Map();
 let budgetMonth = ''; let budgetUsed = 0;
+let cacheHits = 0; let cacheMisses = 0;
+
+/** Observability for /metrics: cache effectiveness + search-API budget. */
+function providerStats(env = process.env) {
+  const cap = Number(env.FREE_TIER_MONTHLY_CALLS || 240);
+  return {
+    cache: { hits: cacheHits, misses: cacheMisses, entries: searchCache.size },
+    searchBudget: { month: budgetMonth || null, used: budgetUsed, cap,
+      remaining: Math.max(0, cap - budgetUsed) },
+  };
+}
 function takeBudget(env, now = new Date()) {
   const month = now.toISOString().slice(0, 7);
   if (month !== budgetMonth) { budgetMonth = month; budgetUsed = 0; }
@@ -218,7 +229,10 @@ async function searchFlights(plan, { env = process.env, fetchFn = fetch, limit =
     const key = [provider, combo.origin, combo.destination, combo.departDate,
       combo.returnDate || '', combo.tripType].join('|');
     const hit = searchCache.get(key);
-    if (hit && Date.now() - hit.at < ttl) { offers.push(...hit.offers); continue; }
+    if (hit && Date.now() - hit.at < ttl) {
+      cacheHits++; offers.push(...hit.offers); continue;
+    }
+    cacheMisses++;
     if (!takeBudget(env)) { quotaExhausted = true; continue; }
     const host = env.AMADEUS_ENV === 'production' ? 'api.amadeus.com' : 'test.api.amadeus.com';
     const fresh = provider === 'serpapi'
@@ -238,5 +252,5 @@ async function searchFlights(plan, { env = process.env, fetchFn = fetch, limit =
     totalOffers: offers.length, offers: offers.slice(0, limit), calendar };
 }
 
-module.exports = { searchFlights, demoOffers, bookingOptions,
-  mapDuffelOffer, mapAmadeusOffer, mapSerpApiFlight, activeProvider };
+module.exports = { searchFlights, demoOffers, bookingOptions, serpApiOffers,
+  mapDuffelOffer, mapAmadeusOffer, mapSerpApiFlight, activeProvider, providerStats };
