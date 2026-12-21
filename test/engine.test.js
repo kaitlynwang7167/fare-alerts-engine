@@ -169,3 +169,15 @@ test('duffel + amadeus offer mappers normalize shape', () => {
     combo, { carriers: { AA: 'American Airlines' } });
   assert.equal(a.airline, 'American Airlines'); assert.equal(a.stops, 1);
 });
+
+test('SerpApi mapper normalizes Google Flights shape', () => {
+  const { mapSerpApiFlight, activeProvider } = require('../src/providers');
+  const combo = { origin: 'JFK', destination: 'AUA', departDate: '2027-02-09',
+    returnDate: '2027-02-16', tripType: 'roundtrip' };
+  const o = mapSerpApiFlight({ price: 306, total_duration: 275, flights: [
+    { airline: 'JetBlue', flight_number: 'B6 123',
+      departure_airport: { id: 'JFK', time: '2027-02-09 08:05' } }] }, combo);
+  assert.equal(o.airline, 'JetBlue'); assert.equal(o.price, 306);
+  assert.equal(o.stops, 0); assert.equal(o.departTime, '08:05');
+  assert.equal(activeProvider({ SERPAPI_KEY: 'x' }), 'serpapi');
+});
