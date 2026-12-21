@@ -14,7 +14,7 @@ re-alert only on a $25+ drop.
 ## Run it
 
 ```bash
-npm test     # 10 tests: alert rule, dedupe, queue retry/DLQ, rate limit, API
+npm test     # 12 tests: alert rule, dedupe, queue retry/DLQ, rate limit, API
 npm run demo # seeds 114 watches, ingests sample fares, shows alert/suppress/dedupe
 npm start    # UI + API on :3000  ->  http://localhost:3000
 ```
@@ -34,6 +34,7 @@ production-shaped schema (`schema.sql`).
 | GET    | `/cheapest` | Cheapest fare per route/dates                  |
 | GET    | `/metrics`  | Counts, duplicates, suppressed, queue stats    |
 | GET    | `/health`   | Liveness                                       |
+| POST   | `/flight-search` | Metasearch: offers across flex combos with per-seller booking options + cheapest calendar |
 | POST   | `/search-plan` | Expand flexible dates (±0-5d, one-way/round-trip) into combos with third-party search links |
 | POST   | `/watches/from-search` | Create an alert watch for every combo in a flexible search |
 
@@ -50,9 +51,16 @@ curl -X POST localhost:3000/fares -H 'content-type: application/json' -d \
 
 Wanderloop-style pastel UI at `/`: round-trip/one-way toggle, anywhere ->
 anywhere airport inputs, ±0-5 day flex sliders on depart and return, and a
-threshold. Search renders every date combo with live-search links into
-Google Flights, Skyscanner, Kayak, Expedia, and Momondo; "Create alerts"
-saves a watch per combo.
+threshold. Search is Kayak-style metasearch: flights across every date combo, each
+with booking prices from the airline and third-party sellers (Expedia,
+Kayak, Skyscanner, Momondo) side by side, a cheapest-per-date calendar,
+and nonstop/sort filters. "Create alerts" saves a watch per combo.
+
+Live fares: set `DUFFEL_ACCESS_TOKEN` (Duffel) or
+`AMADEUS_CLIENT_ID`/`AMADEUS_CLIENT_SECRET` (Amadeus) and `/flight-search`
+returns live offers; without a key it serves clearly-labeled demo fares.
+Kayak/Skyscanner inventory is partner-gated, so they appear as booking
+options/deep links rather than scraped prices.
 
 ## Design
 
