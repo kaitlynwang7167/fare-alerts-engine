@@ -14,9 +14,12 @@ re-alert only on a $25+ drop.
 ## Run it
 
 ```bash
-npm test     # 12 tests: alert rule, dedupe, queue retry/DLQ, rate limit, API
+npm test     # 19 tests: alert rule, dedupe, queue retry/DLQ, rate limits,
+             # scanner rotation/budget, webhook retry, API + metrics
 npm run demo # seeds 114 watches, ingests sample fares, shows alert/suppress/dedupe
 npm start    # UI + API on :3000  ->  http://localhost:3000
+npm run scan # scanner worker: one rotation batch (dry-run without SERPAPI_KEY)
+npm run loadtest # zero-dep load test against a local server instance
 ```
 
 No dependencies — Node 22+ built-ins only (`node:http`, `node:sqlite`,
@@ -32,7 +35,7 @@ production-shaped schema (`schema.sql`).
 | POST   | `/fares`    | Ingest a fare observation (rate-limited per provider) |
 | GET    | `/alerts`   | Recent alerts                                  |
 | GET    | `/cheapest` | Cheapest fare per route/dates                  |
-| GET    | `/metrics`  | Counts, duplicates, suppressed, queue stats    |
+| GET    | `/metrics`  | Counts, duplicates, suppressed, queue stats, HTTP request counts + latency histogram, search-cache hits/misses, live-call budget remaining (search API + scanner) |
 | GET    | `/health`   | Liveness                                       |
 | POST   | `/flight-search` | Metasearch: offers across flex combos with per-seller booking options + cheapest calendar |
 | POST   | `/search-plan` | Expand flexible dates (±0-5d, one-way/round-trip) into combos with third-party search links |
@@ -78,16 +81,53 @@ combos — cache and cap are what make free work.
 - **Notifications are jobs.** Alerts enqueue notify jobs with retry,
   exponential backoff, and a dead-letter list, so a flaky email/push
   provider never loses an alert. The queue interface mirrors Redis/BullMQ.
-- **Per-provider rate limiting.** Token bucket on ingestion, so one fare
-  provider can't exhaust the budget (429 + `Retry-After`).
+- **Rate limiting at two layers.** Per-provider token bucket on fare
+  ingestion, plus a per-IP token bucket on all POST endpoints
+  (429 + `Retry-After` on both).
+- **Scanner worker with a persisted budget.** `npm run scan` rotates
+  round-robin through all watches (cursor persisted in SQLite), fetches
+  the cheapest fare per watch, and ingests it through the engine so the
+  alert rules fire. Live calls are capped at `FREE_TIER_MONTHLY_CALLS`
+  (default 240/month, under SerpApi's 250 free tier) with usage persisted
+  across runs — 114 watches ≈ two full rotations a month. Without
+  `SERPAPI_KEY` it dry-runs on clearly-labeled demo fares and consumes
+  no budget.
+- **Webhook alert delivery.** Set `ALERT_WEBHOOK_URL` and alerts POST as
+  JSON to it, retried with exponential backoff via the job queue
+  (dead-letter after 3 attempts). Unset = structured JSON log delivery.
+- **Observability.** Structured JSON request logs (method, path, status,
+  durationMs, ip; `LOG_REQUESTS=0` to silence) and a `/metrics` endpoint
+  with per-route request counts, a latency histogram, search-cache
+  hit/miss counts, and budget remaining.
 - **Provider-agnostic ingestion.** Any scanner (Duffel, Amadeus, a scraper)
   posts normalized fare observations; the engine owns matching and alerting.
 
+## Load test
+
+`npm run loadtest` (zero deps, `scripts/loadtest.js`) spawns a local
+server and drives a UI/API-shaped mix (health, metrics, cheapest,
+alerts, watches, search-plan, duplicate fare ingestion) at fixed
+concurrency. Measured Dec 21, 2026 on a small shared-core VM with the
+load client on the same host and structured request logging on, so
+treat these as a floor, not a ceiling:
+
+| Run | Concurrency | Req/s | p50 | p95 | Statuses |
+|-----|-------------|-------|-----|-----|----------|
+| Rate limits raised (server capacity) | 20 | 670 | 10.9 ms | 84.0 ms | 6,711 × 200 |
+| Production default limits | 20 | 1,080 | 5.8 ms | 74.4 ms | 7,980 × 200, 2,828 × 429 |
+
+The default-limits run sheds excess POSTs with 429s by design — that's
+the per-IP/per-provider limiters protecting the free-tier budget, and
+rejected requests are cheaper than served ones, hence the higher
+headline req/s.
+
 ## Roadmap
 
-- [ ] Duffel/Amadeus scanner workers on a schedule (round-robin over watches)
-- [ ] Postgres store adapter (DDL in `schema.sql`) + Redis queue adapter
-- [ ] Email/push notifiers, per-user watches and auth
+- [x] Scanner worker (round-robin over watches, persisted monthly budget)
+- [ ] Postgres store adapter — `schema.sql` is current (incl. `scan_state`)
+  and `DATABASE_URL` is the planned swap point, but it is **not wired up
+  yet**; the app runs on SQLite (`DB_PATH`) today. Redis queue adapter likewise.
+- [ ] Email/push notifiers (webhook delivery exists), per-user watches and auth
 - [ ] Price-history charts per route; "good deal" scoring vs. historical median
 
 ## Deploy

@@ -1,4 +1,7 @@
 -- Postgres version of the store schema (src/store.js runs the SQLite equivalent locally).
+-- NOTE: the Postgres adapter is not wired up yet — the app runs on SQLite
+-- (DB_PATH) today. DATABASE_URL is the planned swap point: implementing it
+-- means adding a pg-backed Store with this DDL, not changing callers.
 CREATE TABLE watches (
   id          BIGSERIAL PRIMARY KEY,
   origin      CHAR(3) NOT NULL,
@@ -6,6 +9,7 @@ CREATE TABLE watches (
   depart_date DATE NOT NULL,
   return_date DATE NOT NULL,
   threshold   NUMERIC(10,2) NOT NULL DEFAULT 500,
+  trip_type   TEXT NOT NULL DEFAULT 'roundtrip',
   min_drop    NUMERIC(10,2) NOT NULL DEFAULT 25,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (origin, destination, depart_date, return_date)
@@ -36,3 +40,15 @@ CREATE TABLE alerts (
   UNIQUE (watch_id, fingerprint)             -- one alert per fare per watch
 );
 CREATE INDEX idx_alerts_watch ON alerts (watch_id, price);
+
+-- Scanner worker state: round-robin cursor + persisted monthly live-call
+-- budget (singleton row, id=1). Mirrors scan_state in src/store.js.
+CREATE TABLE scan_state (
+  id           INT PRIMARY KEY CHECK (id = 1),
+  cursor       INT NOT NULL DEFAULT 0,
+  budget_month TEXT NOT NULL DEFAULT '',   -- 'YYYY-MM' the budget applies to
+  budget_used  INT NOT NULL DEFAULT 0,
+  total_scans  BIGINT NOT NULL DEFAULT 0,
+  last_run_at  TIMESTAMPTZ
+);
+INSERT INTO scan_state (id) VALUES (1);
