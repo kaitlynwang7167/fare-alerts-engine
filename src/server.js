@@ -4,6 +4,7 @@ const { Store } = require('./store');
 const { FareEngine } = require('./engine');
 const { TokenBucket } = require('./ratelimit');
 const { buildSearchPlan } = require('./search');
+const { searchFlights } = require('./providers');
 const fs = require('node:fs');
 const path = require('node:path');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
@@ -36,6 +37,10 @@ function createServer({ store, engine, limiter } = {}) {
       }
       if (req.method === 'POST' && url.pathname === '/search-plan') {
         return send(res, 200, buildSearchPlan(await readJson(req)));
+      }
+      if (req.method === 'POST' && url.pathname === '/flight-search') {
+        const plan = buildSearchPlan(await readJson(req));
+        return send(res, 200, await searchFlights(plan));
       }
       if (req.method === 'POST' && url.pathname === '/watches/from-search') {
         const body = await readJson(req);
