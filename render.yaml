@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: fareloop
+    runtime: node
+    plan: free
+    buildCommand: echo "no build step - zero dependencies"
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SERPAPI_KEY
+        sync: false
+      - key: FREE_TIER_MONTHLY_CALLS
+        value: "240"

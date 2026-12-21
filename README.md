@@ -56,11 +56,19 @@ with booking prices from the airline and third-party sellers (Expedia,
 Kayak, Skyscanner, Momondo) side by side, a cheapest-per-date calendar,
 and nonstop/sort filters. "Create alerts" saves a watch per combo.
 
-Live fares: set `DUFFEL_ACCESS_TOKEN` (Duffel) or
-`AMADEUS_CLIENT_ID`/`AMADEUS_CLIENT_SECRET` (Amadeus) and `/flight-search`
-returns live offers; without a key it serves clearly-labeled demo fares.
+Live fares: set `SERPAPI_KEY` (SerpApi Google Flights, free tier
+250 searches/month — best free option for personal alerts) or
+`DUFFEL_ACCESS_TOKEN` (Duffel) and `/flight-search` returns live offers;
+without a key it serves clearly-labeled demo fares. (Amadeus
+Self-Service was decommissioned July 17, 2026.)
 Kayak/Skyscanner inventory is partner-gated, so they appear as booking
 options/deep links rather than scraped prices.
+
+Staying free: SerpApi's free tier is 250 searches/month. Fareloop
+caches identical combo searches for 6h and caps live provider calls at
+240/month by default (`FREE_TIER_MONTHLY_CALLS`), so personal alerts
+stay inside the free tier. Note one ±5-day search can be up to 121
+combos — cache and cap are what make free work.
 
 ## Design
 
@@ -81,3 +89,11 @@ options/deep links rather than scraped prices.
 - [ ] Postgres store adapter (DDL in `schema.sql`) + Redis queue adapter
 - [ ] Email/push notifiers, per-user watches and auth
 - [ ] Price-history charts per route; "good deal" scoring vs. historical median
+
+## Deploy
+
+Render free tier blueprint is included (`render.yaml`): connect this repo
+in Render, set `SERPAPI_KEY` in the dashboard (never in code), deploy.
+Free services sleep when idle, so first load can take ~30s. The monthly
+call cap keeps a public URL from burning the free SerpApi quota; without
+a key the deploy serves clearly-labeled demo fares.
